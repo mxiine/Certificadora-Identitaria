@@ -2,15 +2,14 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { Carregando, PageHeader, Vazio } from '@/components/ui';
+import { Carregando, Erro, PageHeader, Vazio } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { dataBR, horasBR } from '@/lib/format';
 import { useDadosOficinas } from '@/lib/hooks';
-import { criancasDaOficina } from '@/lib/oficinas';
 
 export default function Oficinas() {
   const { usuario } = useAuth();
-  const { oficinas, vinculos, atendimentos, carregando } = useDadosOficinas();
+  const { oficinas, erro, carregando } = useDadosOficinas();
   const [busca, setBusca] = useState('');
   const coordenador = usuario?.perfil === 'COORDENADOR';
 
@@ -28,8 +27,9 @@ export default function Oficinas() {
       />
       <input className="input mb-5 max-w-xs" type="search" placeholder="Buscar por tema ou professor" aria-label="Buscar oficinas" value={busca} onChange={(e) => setBusca(e.target.value)} />
 
+      <Erro mensagem={erro} />
       {carregando && <Carregando />}
-      {!carregando && filtradas.length === 0 && (
+      {!carregando && !erro && filtradas.length === 0 && (
         <Vazio
           titulo={busca ? 'Nenhuma oficina encontrada' : 'Nenhuma oficina por aqui'}
           texto={busca ? 'Confira a grafia ou limpe a busca.' : coordenador ? 'Registre a primeira oficina para montar o histórico.' : 'Quando a coordenação vincular você a uma oficina, ela aparece aqui.'}
@@ -45,8 +45,8 @@ export default function Oficinas() {
             </h2>
             <p className="text-sm text-blue-700">{o.professor} · {horasBR(o.horas)}</p>
             <p className="mt-auto pt-4 text-sm text-blue-800">
-              <strong>{vinculos?.filter((v) => v.oficinaId === o.id).length ?? 0}</strong> voluntários ·{' '}
-              <strong>{criancasDaOficina(atendimentos ?? [], o.id)}</strong> crianças
+              <strong>{o.totalVoluntarios ?? 0}</strong> voluntários ·{' '}
+              <strong>{o.totalCriancas ?? 0}</strong> crianças
             </p>
           </li>
         ))}

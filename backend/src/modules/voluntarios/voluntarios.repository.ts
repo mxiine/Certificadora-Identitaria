@@ -21,6 +21,21 @@ export class VoluntariosRepository {
         return this.prisma.voluntario.findUnique({ where: { id } });
     }
 
+    // Busca as datas das oficinas vinculadas ao voluntário.
+    findDatasDasOficinasVinculadas(voluntarioId: string) {
+        return this.prisma.vinculo.findMany({
+            where: { voluntarioId },
+            select: {
+                oficina: {
+                    select: {
+                        tema: true,
+                        data: true,
+                    },
+                },
+            },
+        });
+    }
+
     update(id: string, data: Prisma.VoluntarioUpdateInput) {
         return this.prisma.voluntario.update({ where: { id }, data });
     }

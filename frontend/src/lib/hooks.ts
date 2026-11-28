@@ -1,29 +1,92 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { useAuth } from './auth';
-import { atendimentosApi, oficinasApi, vinculosApi } from './oficinas';
-import type { Atendimento, Oficina, Vinculo } from './types';
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from 'react';
 
-/**
- * Carrega oficinas, vínculos e atendimentos já respeitando o perfil:
- * coordenação vê tudo; voluntário vê só as oficinas em que está vinculado.
- */
+import {
+  atendimentosApi,
+  oficinasApi,
+  vinculosApi,
+} from './oficinas';
+
+import type {
+  Atendimento,
+  Oficina,
+  Vinculo,
+} from './types';
+
+interface DadosOficinas {
+  oficinas: Oficina[];
+  vinculos: Vinculo[];
+  atendimentos: Atendimento[];
+}
+
 export function useDadosOficinas() {
-  const { usuario } = useAuth();
-  const [dados, setDados] = useState<{ oficinas: Oficina[]; vinculos: Vinculo[]; atendimentos: Atendimento[] } | null>(null);
+
+  const [dados, setDados] =
+    useState<DadosOficinas | null>(null);
+
+  const [erro, setErro] =
+    useState<string | null>(null);
 
   const recarregar = useCallback(async () => {
-    const [oficinas, vinculos, atendimentos] = await Promise.all([oficinasApi.listar(), vinculosApi.listar(), atendimentosApi.listar()]);
-    if (usuario?.perfil === 'VOLUNTARIO') {
-      const meus = vinculos.filter((v) => v.voluntarioId === usuario.voluntarioId);
-      const ids = new Set(meus.map((v) => v.oficinaId));
-      setDados({ oficinas: oficinas.filter((o) => ids.has(o.id)), vinculos: meus, atendimentos: atendimentos.filter((a) => ids.has(a.oficinaId)) });
-    } else {
-      setDados({ oficinas, vinculos, atendimentos });
-    }
-  }, [usuario]);
 
-  useEffect(() => { recarregar(); }, [recarregar]);
-  return { ...dados, carregando: dados === null, recarregar };
+    setErro(null);
+
+    try {
+
+      const oficinas = await oficinasApi.listar();
+
+      const [
+        gruposVinculos,
+        gruposAtendimentos,
+      ] = await Promise.all([
+
+        Promise.all(
+          oficinas.map((oficina) =>
+            vinculosApi.daOficina(oficina.id),
+          ),
+        ),
+
+        Promise.all(
+          oficinas.map((oficina) =>
+            atendimentosApi.daOficina(oficina.id),
+          ),
+        ),
+
+      ]);
+
+      setDados({
+        oficinas,
+        vinculos: gruposVinculos.flat(),
+        atendimentos: gruposAtendimentos.flat(),
+      });
+
+    } catch (error) {
+
+      setErro(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível carregar os dados das oficinas.',
+      );
+
+    }
+
+  }, []);
+
+  useEffect(() => {
+    void recarregar();
+  }, [recarregar]);
+
+  return {
+    oficinas: dados?.oficinas,
+    vinculos: dados?.vinculos,
+    atendimentos: dados?.atendimentos,
+    carregando: dados === null && erro === null,
+    erro,
+    recarregar,
+  };
 }

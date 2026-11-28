@@ -4,11 +4,15 @@ import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
 export class IndicadoresRepository {
-    constructor(private readonly prisma: PrismaService) { }
+    constructor(
+        private readonly prisma: PrismaService,
+    ) { }
 
     contarVoluntariosAtivos() {
         return this.prisma.voluntario.count({
-            where: { status: StatusVoluntario.ATIVO },
+            where: {
+                status: StatusVoluntario.ATIVO,
+            },
         });
     }
 
@@ -16,49 +20,125 @@ export class IndicadoresRepository {
         return this.prisma.voluntario.count();
     }
 
-    async somarHoras(ate: Date) {
+    /**
+     * Cria o filtro de datas utilizado nas consultas.
+     * Quando desde não é informado, considera todo o histórico
+     * até a data final.
+     */
+    private filtroDeData(
+        desde: Date | undefined,
+        ate: Date,
+    ) {
+        return {
+            lte: ate,
+            ...(desde ? { gte: desde } : {}),
+        };
+    }
+
+    async somarHoras(
+        desde: Date | undefined,
+        ate: Date,
+    ) {
         const { _sum } = await this.prisma.vinculo.aggregate({
-            where: { oficina: { data: { lte: ate } } },
-            _sum: { horas: true },
+            where: {
+                oficina: {
+                    data: this.filtroDeData(desde, ate),
+                },
+            },
+            _sum: {
+                horas: true,
+            },
         });
+
         return _sum.horas ?? 0;
     }
 
-    async somarCriancas(ate: Date) {
+    async somarCriancas(
+        desde: Date | undefined,
+        ate: Date,
+    ) {
         const { _sum } = await this.prisma.atendimento.aggregate({
-            where: { oficina: { data: { lte: ate } } },
-            _sum: { quantidade: true },
+            where: {
+                oficina: {
+                    data: this.filtroDeData(desde, ate),
+                },
+            },
+            _sum: {
+                quantidade: true,
+            },
         });
+
         return _sum.quantidade ?? 0;
     }
 
-    datasDasOficinas(ate: Date) {
+    datasDasOficinas(
+        desde: Date | undefined,
+        ate: Date,
+    ) {
         return this.prisma.oficina.findMany({
-            where: { data: { lte: ate } },
-            select: { data: true },
-            orderBy: { data: 'asc' },
+            where: {
+                data: this.filtroDeData(desde, ate),
+            },
+            select: {
+                data: true,
+            },
+            orderBy: {
+                data: 'asc',
+            },
         });
     }
 
-    async rankingPorHoras(ate: Date, limite: number) {
+    async rankingPorHoras(
+        desde: Date | undefined,
+        ate: Date,
+        limite: number,
+    ) {
         const grupos = await this.prisma.vinculo.groupBy({
             by: ['voluntarioId'],
-            where: { oficina: { data: { lte: ate } } },
-            _sum: { horas: true },
-            orderBy: { _sum: { horas: 'desc' } },
+
+            where: {
+                oficina: {
+                    data: this.filtroDeData(desde, ate),
+                },
+            },
+
+            _sum: {
+                horas: true,
+            },
+
+            orderBy: {
+                _sum: {
+                    horas: 'desc',
+                },
+            },
+
             take: limite,
         });
 
         const voluntarios = await this.prisma.voluntario.findMany({
-            where: { id: { in: grupos.map((g) => g.voluntarioId) } },
-            select: { id: true, nome: true },
-        });
-        const nomes = new Map(voluntarios.map((v) => [v.id, v.nome]));
+            where: {
+                id: {
+                    in: grupos.map((grupo) => grupo.voluntarioId),
+                },
+            },
 
-        return grupos.map((g) => ({
-            voluntarioId: g.voluntarioId,
-            nome: nomes.get(g.voluntarioId) ?? '',
-            horas: g._sum.horas ?? 0,
+            select: {
+                id: true,
+                nome: true,
+            },
+        });
+
+        const nomes = new Map(
+            voluntarios.map((voluntario) => [
+                voluntario.id,
+                voluntario.nome,
+            ]),
+        );
+
+        return grupos.map((grupo) => ({
+            voluntarioId: grupo.voluntarioId,
+            nome: nomes.get(grupo.voluntarioId) ?? '',
+            horas: grupo._sum.horas ?? 0,
         }));
     }
 }
